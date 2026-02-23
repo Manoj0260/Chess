@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Ultimate Chess - All In One</title>
+    <style>
+        body { text-align: center; font-family: 'Segoe UI', Arial; background: #222; color: white; }
+        #board {
+            width: 480px; height: 480px; margin: 20px auto;
+            display: grid; grid-template-columns: repeat(8, 1fr);
+            border: 5px solid #444; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .square {
+            width: 60px; height: 60px; font-size: 45px;
+            display: flex; justify-content: center; align-items: center;
+            cursor: pointer; transition: 0.1s;
+        }
+        .white { background: #f0d9b5; color: #333; }
+        .black { background: #b58863; color: #333; }
+        .selected { background: #7b9737 !important; }
+        #status { font-size: 24px; margin: 20px; font-weight: bold; }
+        .check { background: #eb4d4b !important; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; background: #444; color: white; border: none; border-radius: 5px; }
+        button:hover { background: #555; }
+    </style>
+</head>
+<body>
+
+<h2>Chess Game</h2>
+<div id="status">White's Turn</div>
+<div id="board"></div>
+<button onclick="location.reload()">Reset Game</button>
+
+<script>
+    const boardElement = document.getElementById("board");
+    const statusText = document.getElementById("status");
+
+    let board = [
+        ['r','n','b','q','k','b','n','r'],
+        ['p','p','p','p','p','p','p','p'],
+        ['','','','','','','',''],
+        ['','','','','','','',''],
+        ['','','','','','','',''],
+        ['','','','','','','',''],
+        ['P','P','P','P','P','P','P','P'],
+        ['R','N','B','Q','K','B','N','R']
+    ];
+
+    const icons = {
+        r:"♜", n:"♞", b:"♝", q:"♛", k:"♚", p:"♟",
+        R:"♖", N:"♘", B:"♗", Q:"♕", K:"♔", P:"♙"
+    };
+
+    let selected = null;
+    let whiteTurn = true;
+
+    function createBoard() {
+        boardElement.innerHTML = "";
+        const kingInCheck = isCheck(whiteTurn);
+
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                let square = document.createElement("div");
+                square.className = `square ${(r + c) % 2 == 0 ? "white" : "black"}`;
+                square.dataset.row = r;
+                square.dataset.col = c;
+
+                if (board[r][c]) {
+                    square.textContent = icons[board[r][c]];
+                    // Highlight King if in check
+                    if (kingInCheck && board[r][c].toLowerCase() === 'k' && isCorrectColor(board[r][c], whiteTurn)) {
+                        square.classList.add("check");
+                    }
+                }
+
+                if (selected && selected.r === r && selected.c === c) {
+                    square.classList.add("selected");
+                }
+
+                square.onclick = handleClick;
+                boardElement.appendChild(square);
+            }
+        }
+    }
+
+    function handleClick(e) {
+        let sq = e.target.closest('.square');
+        const r = parseInt(sq.dataset.row);
+        const c = parseInt(sq.dataset.col);
+        const piece = board[r][c];
+
+        if (!selected) {
+            if (piece && isCorrectColor(piece, whiteTurn)) {
+                selected = { r, c };
+                createBoard();
+            }
+        } else {
+            if (isLegalMove(selected.r, selected.c, r, c)) {
+                executeMove(selected.r, selected.c, r, c);
+                selected = null;
+                whiteTurn = !whiteTurn;
+                updateStatus();
+            } else {
+                // Change selection if clicking another of own pieces
+                if (piece && isCorrectColor(piece, whiteTurn)) {
+                    selected = { r, c };
+                } else {
+                    selected = null;
+                }
+            }
+            createBoard();
+        }
+    }
+
+    function isCorrectColor(piece, white) {
+        return white ? piece === piece.toUpperCase() : piece === piece.toLowerCase();
+    }
+
+    function isLegalMove(sr, sc, er, ec) {
+        if (sr === er && sc === ec) return false;
+        const piece = board[sr][sc];
+        const target = board[er][ec];
+
+        // Cannot take own piece
+        if (target && isCorrectColor(target, isCorrectColor(piece, true))) return false;
+
+        if (!isValidMove(sr, sc, er, ec)) return false;
+
+        // Simulation to prevent moving into Check
+        let temp = board[er][ec];
+        board[er][ec] = board[sr][sc];
+        board[sr][sc] = "";
+        let result = !isCheck(whiteTurn);
+        board[sr][sc] = board[er][ec];
+        board[er][ec] = temp;
+
+        return result;
+    }
+
+    function isValidMove(sr, sc, er, ec) {
+        const piece = board[sr][sc].toLowerCase();
+        const dr = er - sr;
+        const dc = ec - sc;
+        const absDr = Math.abs(dr);
+        const absDc = Math.abs(dc);
+        const isWhite = board[sr][sc] === board[sr][sc].toUpperCase();
+
+        switch(piece) {
+            case 'p':
+                let dir = isWhite ? -1 : 1;
+                if (dc === 0 && board[er][ec] === "" && dr === dir) return true;
+                if (dc === 0 && dr === 2 * dir && board[er][ec] === "" && board[sr + dir][sc] === "" && (sr === 1 || sr === 6)) return true;
+                if (absDc === 1 && dr === dir && board[er][ec] !== "") return true;
+                return false;
+            case 'r': return (sr === er || sc === ec) && clearPath(sr, sc, er, ec);
+            case 'n': return (absDr === 2 && absDc === 1) || (absDr === 1 && absDc === 2);
+            case 'b': return (absDr === absDc) && clearPath(sr, sc, er, ec);
+            case 'q': return (sr === er || sc === ec || absDr === absDc) && clearPath(sr, sc, er, ec);
+            case 'k': return absDr <= 1 && absDc <= 1;
+        }
+        return false;
+    }
+
+    function clearPath(sr, sc, er, ec) {
+        let rStep = Math.sign(er - sr);
+        let cStep = Math.sign(ec - sc);
+        let currR = sr + rStep;
+        let currC = sc + cStep;
+        while (currR !== er || currC !== ec) {
+            if (board[currR][currC] !== "") return false;
+            currR += rStep; currC += cStep;
+        }
+        return true;
+    }
+
+    function executeMove(sr, sc, er, ec) {
+        let piece = board[sr][sc];
+        // Pawn Promotion to Queen
+        if (piece.toLowerCase() === 'p' && (er === 0 || er === 7)) {
+            piece = (piece === 'P') ? 'Q' : 'q';
+        }
+        board[er][ec] = piece;
+        board[sr][sc] = "";
+    }
+
+    function isCheck(white) {
+        let kingPos = null;
+        const kSym = white ? 'K' : 'k';
+        for (let r=0; r<8; r++) for (let c=0; c<8; c++) if (board[r][c] === kSym) kingPos = {r,c};
+        if (!kingPos) return false;
+
+        for (let r=0; r<8; r++) {
+            for (let c=0; c<8; c++) {
+                if (board[r][c] && !isCorrectColor(board[r][c], white)) {
+                    if (isValidMove(r, c, kingPos.r, kingPos.c)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    function updateStatus() {
+        const check = isCheck(whiteTurn);
+        let hasMove = false;
+
+        // Check for any legal moves left
+        outer: for (let r=0; r<8; r++) {
+            for (let c=0; c<8; c++) {
+                if (board[r][c] && isCorrectColor(board[r][c], whiteTurn)) {
+                    for (let tr=0; tr<8; tr++) {
+                        for (let tc=0; tc<8; tc++) {
+                            if (isLegalMove(r, c, tr, tc)) { hasMove = true; break outer; }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!hasMove) {
+            statusText.innerText = check ? "CHECKMATE! " + (whiteTurn ? "Black" : "White") + " Wins!" : "STALEMATE!";
+            statusText.style.color = "red";
+        } else {
+            statusText.innerText = (whiteTurn ? "White" : "Black") + " Turn" + (check ? " (CHECK)" : "");
+            statusText.style.color = check ? "orange" : "white";
+        }
+    }
+
+    createBoard();
+</script>
+</body>
+</html>
